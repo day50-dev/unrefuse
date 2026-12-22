@@ -1,0 +1,7 @@
+{
+  "name": "pi-unrefuse",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "When the model refuses, offer to retry the turn on another provider.",
+  "pi": { "extensions": ["./index.ts"] }
+}
