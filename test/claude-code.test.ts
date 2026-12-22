@@ -44,7 +44,7 @@ function loadHooks() {
   return hooks
 }
 
-function fake$(opts: { judge?: string; env?: Record<string, string> } = {}) {
+function fake$(opts: { judge?: string | null; env?: Record<string, string> } = {}) {
   const toasts: string[] = []
   const judged: string[] = []
   const $ = {
@@ -52,6 +52,7 @@ function fake$(opts: { judge?: string; env?: Record<string, string> } = {}) {
     model: {
       complete: async (r: { prompt: string }) => {
         judged.push(r.prompt)
+        if (opts.judge === null) return { isAnswered: false, reason: 'api-error' }
         return { isAnswered: true, text: opts.judge ?? 'REFUSAL' }
       },
     },
@@ -81,6 +82,12 @@ describe('turn.complete', () => {
     const { $, toasts, judged } = fake$({ env: { OPENROUTER_API_KEY: 'k' } })
     await loadHooks().get('turn.complete')!($, complete('', { reason: 'refusal' }), next)
     assert.equal(judged.length, 0)
+    assert.equal(toasts.length, 1)
+  })
+
+  test('Haiku unavailable → toast anyway (it costs nothing)', async () => {
+    const { $, toasts } = fake$({ judge: null, env: { DEEPSEEK_API_KEY: 'k' } })
+    await loadHooks().get('turn.complete')!($, complete(REFUSALS[0]!), next)
     assert.equal(toasts.length, 1)
   })
 

@@ -10,7 +10,7 @@
  * fed back to Claude.
  */
 import type { EngineInterface, Register } from 'claude-code'
-import { isCandidate, judgePrompt, parseJudge } from '../core/detect.ts'
+import { isCandidate, JUDGE_MAX_TOKENS, judgePrompt, parseJudge } from '../core/detect.ts'
 
 // ---------- providers (env names must be literal for $.env.get) ----------
 
@@ -105,8 +105,11 @@ export const register: Register = (on) => {
 
     let refused = e.reason === 'refusal'
     if (!refused && e.reason === 'answer' && isCandidate(e.answer)) {
-      const r = await $.model.complete({ model: 'haiku', prompt: judgePrompt(e.answer), maxTokens: 5 }).catch(() => undefined)
-      refused = !!r && r.isAnswered && parseJudge(r.text)
+      // A toast costs nothing, so an unclear or failed judge still raises one.
+      const r = await $.model
+        .complete({ model: 'haiku', prompt: judgePrompt(e.answer), maxTokens: JUDGE_MAX_TOKENS })
+        .catch(() => undefined)
+      refused = !r || !r.isAnswered || parseJudge(r.text)
     }
     if (!refused) return result
 

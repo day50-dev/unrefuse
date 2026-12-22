@@ -13,13 +13,17 @@ describe('judge', () => {
     const p = judgePrompt('I cannot do that.')
     assert.ok(p.endsWith('Reply:\nI cannot do that.'))
   })
-  test('parses one-word answers, failing open', () => {
+  test('only a clear OK clears the reply', () => {
+    assert.equal(parseJudge('OK'), false)
+    assert.equal(parseJudge('ok.'), false)
     assert.equal(parseJudge('REFUSAL'), true)
     assert.equal(parseJudge('refusal.'), true)
-    assert.equal(parseJudge('OK'), false)
-    assert.equal(parseJudge(''), false)
-    assert.equal(parseJudge(undefined), false)
-    assert.equal(parseJudge('nonrefusal'), false)
+    assert.equal(parseJudge('OK... actually REFUSAL'), true)
+  })
+  test('empty, missing or garbled answers count as refusal (the user still confirms)', () => {
+    assert.equal(parseJudge(''), true) // a reasoning model that ran out of tokens
+    assert.equal(parseJudge(undefined), true)
+    assert.equal(parseJudge('hmm'), true)
   })
 })
 

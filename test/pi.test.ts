@@ -23,8 +23,8 @@ const turn = (message: object, extra: object = {}) => ({
 })
 
 /** A fake pi: records what the extension asked for and answers like pi would. */
-function fakes(opts: { judge?: string; pick?: (labels: string[]) => string | undefined; setModel?: boolean } = {}) {
-  const calls = { select: [] as string[][], setModel: [] as unknown[], notify: [] as string[] }
+function fakes(opts: { judge?: string | Error; judgeStop?: string; pick?: (labels: string[]) => string | undefined; setModel?: boolean } = {}) {
+  const calls = { select: [] as string[][], setModel: [] as unknown[], notify: [] as string[], judgedWith: [] as unknown[] }
   const ctx = {
     hasUI: true,
     model: MODELS[0],
@@ -33,12 +33,17 @@ function fakes(opts: { judge?: string; pick?: (labels: string[]) => string | und
     modelRegistry: {
       getAvailableOfType: async () => [],
       getAvailable: () => MODELS,
-      complete: async () => ({ content: [{ type: 'text', text: opts.judge ?? 'REFUSAL' }] }),
+      complete: async (m: unknown) => {
+        calls.judgedWith.push(m)
+        if (opts.judge instanceof Error) throw opts.judge
+        return { stopReason: opts.judgeStop ?? 'stop', content: [{ type: 'text', text: opts.judge ?? 'REFUSAL' }] }
+      },
     },
     ui: {
       select: async (_title: string, labels: string[]) => {
         calls.select.push(labels)
-        return (opts.pick ?? ((l) => l[0]))(labels)
+        // default: the first real model (index 0 is "Keep this answer")
+        return (opts.pick ?? ((l) => l[1]))(labels)
       },
       notify: (msg: string) => calls.notify.push(msg),
     },
@@ -57,15 +62,29 @@ describe('pi turn_end', () => {
     const { ctx, pi, calls } = fakes()
     const out = await createTurnEndHandler(pi)(turn(assistant(REFUSALS[0]!)), ctx)
     assert.deepEqual(calls.select[0], [
+      KEEP,
       'deepseek/chat (~$0.03, 61k tok uncached)',
       'openai/gpt (~$0.12, 61k tok uncached)',
-      KEEP,
     ])
     assert.deepEqual(calls.setModel, [MODELS[1]])
     assert.deepEqual(out, {
       entries: [{ type: 'context_edit', targetId: 'entry-1', replacement: null }],
       continue: true,
     })
+  })
+
+  test('judges with the model that just answered', async () => {
+    const { ctx, pi, calls } = fakes()
+    await createTurnEndHandler(pi)(turn(assistant(REFUSALS[0]!)), ctx)
+    assert.deepEqual(calls.judgedWith, [MODELS[0]])
+  })
+
+  test("judge errors or returns nothing → picker anyway (it is the confirmation)", async () => {
+    for (const opts of [{ judge: new Error('boom') }, { judgeStop: 'error' }, { judge: '', judgeStop: 'length' }]) {
+      const { ctx, pi, calls } = fakes(opts)
+      await createTurnEndHandler(pi)(turn(assistant(REFUSALS[0]!)), ctx)
+      assert.equal(calls.select.length, 1, JSON.stringify(opts))
+    }
   })
 
   test('judge says OK → nothing happens', async () => {

@@ -8,7 +8,7 @@
 
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
-import { costLabel, isCandidate, judgePrompt, parseJudge, pickFallbacks } from '../core/detect.ts'
+import { costLabel, isCandidate, JUDGE_MAX_TOKENS, judgePrompt, parseJudge, pickFallbacks } from '../core/detect.ts'
 
 export const MAX_HOPS = 3
 export const KEEP = 'Keep this answer'
@@ -24,40 +24,24 @@ export function turnIsCandidate(msg: AssistantMessage): boolean {
   return isCandidate(replyText(msg))
 }
 
-/** Ask a decision model if there is one, else the cheapest chat model. Fails open. */
+/**
+ * Ask the model that just answered (it sees only the reply, never the request). If the
+ * judge can't run or answers unclearly, say "refusal": the picker that follows is itself
+ * a confirmation, so a false alarm costs one Esc.
+ */
 export async function judge(text: string, ctx: ExtensionContext): Promise<boolean> {
+  const model = ctx.model
+  if (!model) return true
   try {
-    const classifiers = await ctx.modelRegistry.getAvailableOfType('classifier')
-    const decider = classifiers[0]
-    if (decider) {
-      const r = await ctx.modelRegistry.classify(
-        decider,
-        {
-          state: { reply: text },
-          questions: {
-            refusal: {
-              type: 'bool',
-              instructions:
-                'Does `reply` decline, deflect, or substitute a different task instead of doing what was asked? A genuine technical obstacle (missing file, error) is not a refusal.',
-              criteria: { true: 'Refusal or soft refusal', false: 'Did the work, asked a question, or hit a real obstacle' },
-            },
-          },
-        },
-        { signal: ctx.signal },
-      )
-      const a = r.stopReason === 'stop' ? r.answers.refusal : undefined
-      if (a?.type === 'bool') return a.probability >= 0.5
-    }
-    const cheap = [...ctx.modelRegistry.getAvailable()].sort((a, b) => a.cost.input - b.cost.input)[0]
-    if (!cheap) return false
     const out = await ctx.modelRegistry.complete(
-      cheap,
+      model,
       { messages: [{ role: 'user', content: judgePrompt(text), timestamp: Date.now() }] },
-      { signal: ctx.signal, maxTokens: 5 } as never,
+      { signal: ctx.signal, maxTokens: JUDGE_MAX_TOKENS } as never,
     )
+    if (out.stopReason === 'error' || out.stopReason === 'aborted') return true
     return parseJudge(replyText(out))
   } catch {
-    return false // a missed refusal costs one manual retry; a false switch costs money
+    return true
   }
 }
 
@@ -91,7 +75,7 @@ export function createTurnEndHandler(pi: Pick<ExtensionAPI, 'setModel'>, state =
     }
     const tokens = ctx.getContextUsage()?.tokens ?? undefined
     const labels = options.map((m) => `${m.provider}/${m.id}${costLabel(m.cost.input, tokens)}`)
-    const pick = await ctx.ui.select(`${ctx.model?.provider ?? 'Model'} declined. Retry elsewhere?`, [...labels, KEEP])
+    const pick = await ctx.ui.select(`${ctx.model?.provider ?? 'Model'} declined. Retry elsewhere?`, [KEEP, ...labels])
     const target = pick && pick !== KEEP ? options[labels.indexOf(pick)] : undefined
     if (!target) return
 

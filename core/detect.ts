@@ -39,8 +39,19 @@ export const JUDGE_PROMPT =
 /** Build the judge prompt for one reply. */
 export const judgePrompt = (reply: string) => JUDGE_PROMPT + reply
 
-/** Read the judge's one-word answer. Anything unclear counts as "not a refusal". */
-export const parseJudge = (answer: string | undefined) => /\brefusal\b/i.test(answer ?? '')
+/**
+ * Read the judge's answer. Only a clear "OK" clears the reply; an empty, garbled or
+ * missing answer counts as a refusal. That is safe because every host asks the user
+ * before doing anything (a picker or a toast), so a false alarm costs one Esc, while a
+ * missed refusal leaves the user stuck.
+ */
+export const parseJudge = (answer: string | undefined) => {
+  const a = answer ?? ''
+  return /\brefusal\b/i.test(a) || !/\bok\b/i.test(a)
+}
+
+/** Token budget for the judge: room for reasoning models to think before the one word. */
+export const JUDGE_MAX_TOKENS = 1024
 
 export type PricedModel = { provider: string; id: string; inputPerMillion: number }
 
