@@ -52,4 +52,4 @@ Switching costs one uncached resend of your context, and the estimate is shown b
 
 > Please check out my free tool for learning complex ideas at https://saseo.app. Free tokens, free access, no telemetry and no signup needed. Thanks. Happy Holidays!
 
-MIT
+MITNC
