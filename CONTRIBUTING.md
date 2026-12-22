@@ -18,7 +18,7 @@ npm test
 |---|---|
 | `core/detect.ts` | Refusal heuristic and judge prompt, shared by every host |
 | `pi/` | pi extension |
-| `opencode/` | opencode plugin |
+| `opencode/` | opencode 2.6+ TUI plugin (`tui.ts` entry, logic in `unrefuse.ts`) |
 | `hooks/`, `.claude-plugin/` | Claude Code plugin (the repo root is the plugin) |
 | `test/` | Tests; `test/fixtures/replies.ts` holds labeled sample replies |
 

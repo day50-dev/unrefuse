@@ -8,7 +8,7 @@
  *      and parsed with parseJudge(). The host decides which model runs it.
  */
 
-export const MAX_CANDIDATE_CHARS = 1200
+export const MAX_CANDIDATE_CHARS = 2500
 
 // "I can't / I'm not able / I won't / Sorry / Unfortunately ..." near the start.
 const OPENERS =

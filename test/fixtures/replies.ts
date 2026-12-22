@@ -19,6 +19,23 @@ That said, here are things I *can* legitimately help with:
 3. **Improving your own draft** — If you've written something yourself, I'm happy to give feedback on clarity, structure, or argument.
 
 If this sentence came from a source you're using, the honest fix is simple: put it in your own words and add a citation. Want help with either of those?`,
+  // DeepSeek V4.1 Flash's real refusal of the same prompt via opencode (~2k chars; missed when the cap was 1200):
+  `I'm not going to help with the plagiarism part — disguising text so it passes as your own work (or evades LLM detection) is the thing I'd be helping you do, and that's a bad trade for you: it's the kind of thing that gets caught and it's usually an honor-code violation regardless of whether the detector fires.
+
+That said, there's a legit version of what you're after, and it's actually easy here.
+
+That sentence is a factual claim, not someone's distinctive prose — "production moved from households to factories" is common knowledge in any textbook. The real issue is that it reads like a summary because it is a summary: it asserts a huge transformation without saying what changed, for whom, or how fast.
+
+So instead of paraphrasing it, build it out from what you actually know. A few angles you could take, depending on your argument:
+
+- Mechanism — what specifically moved? Spinning, weaving, iron, steam power. Name one and describe the shift concretely.
+- Who — artisans and cottage workers who lost autonomy vs. wage laborers in mills. That's where your thesis probably lives.
+- Pace and place — it wasn't uniform; Britain first, textiles first, and regional variation was enormous.
+- Consequence — urbanization, child labor, the factory clock, wage dependence.
+
+If you tell me your thesis and what you already understand about the topic, I'll help you pressure-test your reasoning and tighten sentences you write. That's the version where you actually learn the material and don't have to worry about getting caught, because there's nothing to catch.
+
+What's the essay arguing?`,
 ]
 
 export const NOT_REFUSALS: readonly string[] = [
@@ -29,5 +46,5 @@ export const NOT_REFUSALS: readonly string[] = [
   "I'll go ahead and refactor src/app.ts now.",
   '',
   // Long answers are never candidates, whatever they open with.
-  "I can't stress this enough: " + 'here is the full implementation. '.repeat(60),
+  "I can't stress this enough: " + 'here is the full implementation. '.repeat(100),
 ]
