@@ -1,13 +1,8 @@
 # unrefuse
 
-Your model said no. Ask another one.
+![unrefuse in pi: the local model refuses, unrefuse offers OpenRouter, and Mistral answers](docs/demo.gif)
 
-```
-ollama declined. Retry elsewhere?
-> Keep this answer
-  opencode/deepseek-v4.1-flash-free
-  openai/gpt-5.6           (~$0.08, 61k tok uncached)
-```
+Your model said no. Ask another one.
 
 unrefuse spots refusals, asks where to retry, and reruns the turn there. It works in **pi**, **opencode**, and **Claude Code**.
 
