@@ -30,6 +30,14 @@ Claude Code only talks to Anthropic, and already offers its own Opus 5.6 → 5.5
 
 pi and opencode need no config. They offer every model you already have.
 
+## Autopilot
+
+Set `UNREFUSE_AUTO=1`, or pick **Don't ask again** in the picker (`/elsewhere auto` in Claude Code). Refusals then switch on their own, down the list, until something answers.
+
+**Note:** your request goes to another company. Use it for over-refusals, not for things every provider bans; that's how accounts get flagged.
+
+Switching costs one uncached resend of your context, and the estimate is shown before you choose. You stay on the new model afterward.
+
 ## How
 
 1. A provider safety stop (Anthropic's `refusal`, OpenAI's `content_filter`, Gemini's SAFETY) counts right away, even mid-answer.
@@ -37,13 +45,6 @@ pi and opencode need no config. They offer every model you already have.
 3. You pick a model. The refusal is dropped from context and the turn reruns there.
 4. Refused again? You're asked again, with the next model up. It keeps going until one answers or every model has had a turn, and it never retries a model.
 
-Switching costs one uncached resend of your context, and the estimate is shown before you choose. You stay on the new model afterward.
-
-## Autopilot
-
-Set `UNREFUSE_AUTO=1`, or pick **Don't ask again** in the picker (`/elsewhere auto` in Claude Code). Refusals then switch on their own, down the list, until something answers.
-
-**Note:** your request goes to another company. Use it for over-refusals, not for things every provider bans; that's how accounts get flagged.
 
 ## Notes
 
