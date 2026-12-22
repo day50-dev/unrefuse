@@ -1,4 +1,6 @@
-# unrefuse
+
+<img alt="logo" src="https://github.com/user-attachments/assets/960eb98b-d281-442f-8b73-2c077b835ce0" />
+
 
 ![unrefuse in pi: Opus 5.6's safety classifier stops "i'd like to do some llm tokenizer research", unrefuse offers DeepSeek, and DeepSeek gets to work](docs/unrefuse-opus-5-6.gif)
 
