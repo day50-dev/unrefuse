@@ -1,6 +1,6 @@
 
-<img alt="logo" src="https://github.com/user-attachments/assets/960eb98b-d281-442f-8b73-2c077b835ce0" />
 <p align="center">
+<img width=50% alt="logo" src="https://github.com/user-attachments/assets/960eb98b-d281-442f-8b73-2c077b835ce0" /><br/>
   <b>Your model said no. Ask another one. Automatically.</b><br/><br/>
 </p>
 
