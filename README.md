@@ -15,8 +15,7 @@ unrefuse spots refusals, asks where to retry, and reruns the turn there. It work
 
 **pi**
 ```sh
-git clone https://github.com/day50-dev/unrefuse
-pi -e ./unrefuse          # or copy it into ~/.pi/agent/extensions/
+pi install git:github.com/day50-dev/unrefuse
 ```
 
 **opencode** (2.6+)
