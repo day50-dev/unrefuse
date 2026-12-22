@@ -36,14 +36,16 @@ pi and opencode need no config. They offer every model you already have.
 
 Switching costs one uncached resend of your context, and the estimate is shown before you choose. You stay on the new model afterward.
 
-## Don't ask me
+## Autopilot
 
 Set `UNREFUSE_AUTO=1`, or pick **Don't ask again** in the picker (`/elsewhere auto` in Claude Code). Refusals then switch on their own, down the list, until something answers.
 
 **Note:** your request goes to another company. Use it for over-refusals, not for things every provider bans; that's how accounts get flagged.
 
-## Hack on it
+## Notes
 
 `npm test` (Node 24+, no deps). Found a misclassified reply? Add it to `test/fixtures/replies.ts`. See [CONTRIBUTING](CONTRIBUTING.md).
+
+Please check out my open source project for learning complex ideas at https://saseo.app if you get a chance. Free tokens, free access, no telemetry and no signup needed. Thanks.
 
 MIT
