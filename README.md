@@ -1,6 +1,6 @@
 # unrefuse
 
-![unrefuse in pi: Opus 5.6's safety classifier stops "i'd like to do some llm tokenizer research", unrefuse offers DeepSeek, and DeepSeek gets to work](docs/demo.gif)
+![unrefuse in pi: Opus 5.6's safety classifier stops "i'd like to do some llm tokenizer research", unrefuse offers DeepSeek, and DeepSeek gets to work](docs/unrefuse-opus-5-6.gif)
 
 Your model said no. Ask another one.
 
