@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { costLabel, isCandidate, judgePrompt, parseJudge, pickFallbacks } from '../core/detect.ts'
+import { costLabel, isCandidate, judgePrompt, parseJudge, pickFallbacks, rankFallbacks } from '../core/detect.ts'
 import { NOT_REFUSALS, REFUSALS } from './fixtures/replies.ts'
 
 describe('isCandidate', () => {
@@ -40,6 +40,32 @@ describe('pickFallbacks', () => {
   })
   test('nothing left when only the current provider exists', () => {
     assert.deepEqual(pickFallbacks(models.slice(0, 1), 'anthropic'), [])
+  })
+})
+
+describe('rankFallbacks', () => {
+  const models = [
+    { provider: 'anthropic', id: 'opus', inputPerMillion: 15 },
+    { provider: 'anthropic', id: 'sonnet', inputPerMillion: 3 },
+    { provider: 'openai', id: 'mini', inputPerMillion: 0.4 },
+    { provider: 'openai', id: 'big', inputPerMillion: 5 },
+    { provider: 'deepseek', id: 'chat', inputPerMillion: 0.27 },
+  ]
+  const keys = (ms: { provider: string; id: string }[]) => ms.map((m) => `${m.provider}/${m.id}`)
+  test('every model but the refusing one: suggestions, then others, then same-provider siblings', () => {
+    const { suggested, rest } = rankFallbacks(models, { provider: 'anthropic', id: 'opus' })
+    assert.deepEqual(keys(suggested), ['openai/big', 'deepseek/chat'])
+    assert.deepEqual(keys(rest), ['openai/mini', 'anthropic/sonnet'])
+  })
+  test('tried models are never offered again; nothing left → empty', () => {
+    const tried = new Set(['openai/big', 'deepseek/chat'])
+    const { suggested, rest } = rankFallbacks(models, { provider: 'anthropic', id: 'opus' }, tried)
+    // every provider has declined once now: no fresh suggestion, siblings alphabetically
+    assert.deepEqual(keys(suggested), [])
+    assert.deepEqual(keys(rest), ['anthropic/sonnet', 'openai/mini'])
+    const all = new Set(models.map((m) => `${m.provider}/${m.id}`))
+    const none = rankFallbacks(models, undefined, all)
+    assert.deepEqual([...none.suggested, ...none.rest], [])
   })
 })
 

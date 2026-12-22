@@ -66,6 +66,45 @@ export function pickFallbacks<M extends PricedModel>(models: readonly M[], curre
   return [...best.values()]
 }
 
+export const modelKey = (m: { provider: string; id: string }) => `${m.provider}/${m.id}`
+
+/**
+ * Every model worth offering after a refusal: all configured models except the one that
+ * refused and any already tried for this request. Providers that have already declined
+ * this request go to the back. Order: one suggestion per fresh provider (see
+ * pickFallbacks), then the fresh providers' other models, then models from providers
+ * that already declined, each group alphabetical. An empty result means every
+ * configured model has had its turn.
+ */
+export function rankFallbacks<M extends PricedModel>(
+  models: readonly M[],
+  current: { provider: string; id: string } | undefined,
+  tried: ReadonlySet<string> = new Set(),
+): { suggested: M[]; rest: M[] } {
+  const skip = new Set(tried)
+  if (current) skip.add(modelKey(current))
+  const declined = new Set([...skip].map((k) => k.slice(0, k.indexOf('/'))))
+  const seen = new Set<string>()
+  const open = models.filter((m) => {
+    const k = modelKey(m)
+    if (skip.has(k) || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  const suggested = pickFallbacks(
+    open.filter((m) => !declined.has(m.provider)),
+    undefined,
+  )
+  const rest = open
+    .filter((m) => !suggested.includes(m))
+    .sort(
+      (a, b) =>
+        Number(declined.has(a.provider)) - Number(declined.has(b.provider)) ||
+        modelKey(a).localeCompare(modelKey(b)),
+    )
+  return { suggested, rest }
+}
+
 /** "(~$0.03, 61k tok uncached)" for resending `tokens` of context at `inputPerMillion`. */
 export function costLabel(inputPerMillion: number, tokens: number | undefined): string {
   if (!tokens) return ''

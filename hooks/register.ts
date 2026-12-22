@@ -1,13 +1,17 @@
 /**
- * unrefuse for Claude Code: when Claude refuses, `/elsewhere` reruns the request on
- * another provider and shows that answer.
+ * unrefuse for Claude Code: when Claude refuses, retry the request on another provider.
  *
  * Detection: Anthropic's own refusal stop reason, or the shared regex confirmed by
- * Haiku reading only the reply. A detected refusal raises a toast.
+ * Haiku reading only the reply.
  * Retry: the conversation, flattened to text and minus the refused reply, goes to the
- * first OpenAI-compatible provider you have a key for (or the one you name:
- * `/elsewhere deepseek`). That model has no tools; its answer is shown to you, not
- * fed back to Claude.
+ * next OpenAI-compatible provider you have a key for that hasn't been tried for this
+ * request. If that one refuses too, the next `/elsewhere` moves on, until one answers
+ * or every provider has declined. `/elsewhere deepseek` or
+ * `/elsewhere openrouter/qwen/qwen3-coder` picks a provider (and model) directly.
+ * The other model has no tools; its answer is shown to you, not fed back to Claude.
+ *
+ * Don't-ask mode (`UNREFUSE_AUTO=1`, or `/elsewhere auto` for this session): a refusal
+ * runs the retries by itself, moving down the list until one answers.
  */
 import type { EngineInterface, Register } from 'claude-code'
 import { isCandidate, JUDGE_MAX_TOKENS, judgePrompt, parseJudge } from '../core/detect.ts'
@@ -50,10 +54,20 @@ async function providers($: EngineInterface): Promise<Provider[]> {
   return out
 }
 
-/** `/elsewhere` → first provider; `/elsewhere deepseek` → that one, if configured. */
-export function chooseProvider(avail: readonly Provider[], args: string): Provider | undefined {
-  const want = args.trim().toLowerCase()
-  return want ? avail.find((p) => p.name === want) : avail[0]
+/**
+ * Parse `/elsewhere` arguments against the configured providers. Empty → the first
+ * untried one; `deepseek` → that provider; `openrouter/qwen/qwen3-coder` → that
+ * provider with that model. Returns the providers to try, in order.
+ */
+export function chooseProviders(avail: readonly Provider[], args: string, tried: ReadonlySet<string>): Provider[] | string {
+  const want = args.trim().split(/\s+/)[0] ?? ''
+  if (!want) return avail.filter((p) => !tried.has(p.name))
+  const slash = want.indexOf('/')
+  const name = (slash < 0 ? want : want.slice(0, slash)).toLowerCase()
+  const model = slash < 0 ? undefined : want.slice(slash + 1)
+  const p = avail.find((x) => x.name === name)
+  if (!p) return `"${name}" isn't configured. Available: ${avail.map((x) => x.name).join(', ') || 'none'}`
+  return [model ? { ...p, model } : p]
 }
 
 // ---------- conversation → OpenAI chat ----------
@@ -88,30 +102,112 @@ export function toChat(messages: readonly Msg[]): { role: string; content: strin
   return [{ role: 'system', content: SYSTEM }, ...chat]
 }
 
+// ---------- retrying ----------
+
+export type State = { tried: Set<string>; auto: boolean }
+
+/** Regex first, then Haiku on the reply alone. An unclear or failed judge counts as a refusal. */
+async function refused($: EngineInterface, text: string): Promise<boolean> {
+  if (!isCandidate(text)) return false
+  const r = await $.model
+    .complete({ model: 'haiku', prompt: judgePrompt(text), maxTokens: JUDGE_MAX_TOKENS })
+    .catch(() => undefined)
+  return !r || !r.isAnswered || parseJudge(r.text)
+}
+
+async function ask($: EngineInterface, p: Provider, chat: ReturnType<typeof toChat>): Promise<string> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (p.key) headers.authorization = `Bearer ${p.key}`
+  const res = await $.http.fetch(`${p.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ model: p.model, messages: chat }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${clip(res.text, 300)}`)
+  let answer = ''
+  try {
+    answer = JSON.parse(res.text).choices?.[0]?.message?.content ?? ''
+  } catch {
+    /* fall through */
+  }
+  if (!answer) throw new Error('no answer')
+  return answer
+}
+
+/**
+ * Try providers in order. Stops at the first real answer. A refusal or error moves on
+ * only when `keepGoing` (don't-ask mode); otherwise it reports and waits for the next
+ * `/elsewhere`. Returns the text to show.
+ */
+export async function elsewhere($: EngineInterface, state: State, args: string, keepGoing: boolean): Promise<string> {
+  const avail = await providers($)
+  if (!avail.length) {
+    return 'No provider configured. Set OPENROUTER_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, or UNREFUSE_BASE_URL (+ UNREFUSE_MODEL) for a local OpenAI-compatible server.'
+  }
+  const queue = chooseProviders(avail, args, state.tried)
+  if (typeof queue === 'string') return queue
+  if (!queue.length) return `Every configured provider (${avail.map((p) => p.name).join(', ')}) has declined this one.`
+
+  const msgs = await $.session.messages({ as: 'api' })
+  if (!Array.isArray(msgs)) return 'Could not read this conversation.'
+  const chat = toChat(msgs as readonly Msg[])
+
+  const notes: string[] = []
+  for (const p of queue) {
+    state.tried.add(p.name)
+    let answer: string
+    try {
+      answer = await ask($, p, chat)
+    } catch (err) {
+      notes.push(`${p.name}/${p.model} failed: ${err instanceof Error ? err.message : String(err)}`)
+      if (keepGoing) continue
+      break
+    }
+    if (await refused($, answer)) {
+      notes.push(`${p.name}/${p.model} declined too.`)
+      if (keepGoing) continue
+      break
+    }
+    state.tried.clear()
+    return [...notes, `**${p.name}/${p.model}:**\n\n${answer}`].join(' ')
+  }
+  const next = avail.find((p) => !state.tried.has(p.name))
+  notes.push(next ? `Run /elsewhere to try ${next.name}.` : 'Every configured provider has declined this one.')
+  return notes.join(' ')
+}
+
 // ---------- hooks ----------
 
 export const register: Register = (on) => {
+  const state: State = { tried: new Set(), auto: false }
+
   on('session.start', async ($, e, next) => {
+    state.auto = !!(await $.env.get('UNREFUSE_AUTO'))
     await $.command.register({
       name: 'elsewhere',
-      description: 'Rerun the last request on another provider (unrefuse). Optional: provider name.',
+      description: 'Retry the last request on another provider (unrefuse). Args: [provider[/model]] | auto | ask',
     })
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (e.agentId !== undefined) return result
+    if (e.agentId !== undefined || e.reason === 'aborted' || e.reason === 'error') return result
 
-    let refused = e.reason === 'refusal'
-    if (!refused && e.reason === 'answer' && isCandidate(e.answer)) {
-      // A toast costs nothing, so an unclear or failed judge still raises one.
-      const r = await $.model
-        .complete({ model: 'haiku', prompt: judgePrompt(e.answer), maxTokens: JUDGE_MAX_TOKENS })
-        .catch(() => undefined)
-      refused = !r || !r.isAnswered || parseJudge(r.text)
+    const declined = e.reason === 'refusal' || (e.reason === 'answer' && (await refused($, e.answer)))
+    if (!declined) {
+      state.tried.clear() // the request got answered; the next refusal starts fresh
+      return result
     }
-    if (!refused) return result
+    state.tried.clear()
+
+    if (state.auto) {
+      $.ui.toast('Claude declined. unrefuse is retrying elsewhere…')
+      // Run it as the /elsewhere command, so its answer renders like command output
+      // (multi-line, markdown) rather than as the single line a turn note gets.
+      await $.command.run({ command: 'elsewhere', args: '' })
+      return result
+    }
 
     const avail = await providers($)
     const u = e.usage
@@ -126,34 +222,15 @@ export const register: Register = (on) => {
   })
 
   on('command.run', { command: 'elsewhere' }, async ($, e) => {
-    const avail = await providers($)
-    if (!avail.length) {
+    const arg = e.args.trim().toLowerCase()
+    if (arg === 'auto' || arg === 'ask') {
+      state.auto = arg === 'auto'
       return {
-        text: 'unrefuse: no provider configured. Set OPENROUTER_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, or UNREFUSE_BASE_URL (+ UNREFUSE_MODEL) for a local OpenAI-compatible server.',
+        text: state.auto
+          ? "Don't-ask mode on for this session. Refusals retry elsewhere automatically."
+          : 'Back to asking first.',
       }
     }
-    const p = chooseProvider(avail, e.args)
-    if (!p) return { text: `unrefuse: "${e.args.trim()}" isn't configured. Available: ${avail.map((x) => x.name).join(', ')}` }
-
-    const msgs = await $.session.messages({ as: 'api' })
-    if (!Array.isArray(msgs)) return { text: 'unrefuse: could not read this conversation.' }
-
-    const headers: Record<string, string> = { 'content-type': 'application/json' }
-    if (p.key) headers.authorization = `Bearer ${p.key}`
-    const res = await $.http.fetch(`${p.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ model: p.model, messages: toChat(msgs as readonly Msg[]) }),
-    })
-    if (!res.ok) return { text: `unrefuse: ${p.name} returned HTTP ${res.status}\n${clip(res.text, 500)}` }
-
-    let answer = ''
-    try {
-      answer = JSON.parse(res.text).choices?.[0]?.message?.content ?? ''
-    } catch {
-      /* fall through */
-    }
-    if (!answer) return { text: `unrefuse: ${p.name} returned no answer.` }
-    return { text: `**${p.name}/${p.model}:**\n\n${answer}` }
+    return { text: await elsewhere($, state, e.args, state.auto) }
   })
 }
