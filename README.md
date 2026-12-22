@@ -50,6 +50,6 @@ Switching costs one uncached resend of your context, and the estimate is shown b
 
 `npm test` (Node 24+, no deps). Found a misclassified reply? Add it to `test/fixtures/replies.ts`. See [CONTRIBUTING](CONTRIBUTING.md).
 
-> Please check out my free tool for learning complex ideas at https://saseo.app if you get a chance. Free tokens, free access, no telemetry and no signup needed. Thanks.
+> Please check out my free tool for learning complex ideas at https://saseo.app. Free tokens, free access, no telemetry and no signup needed. Thanks. Happy Holidays!
 
 MIT
