@@ -9,12 +9,25 @@ ollama declined. Retry elsewhere?
   openai/gpt-5.6           (~$0.08, 61k tok uncached)
 ```
 
-unrefuse spots refusals, asks where to retry, and reruns the turn there. It works in **pi**, **opencode**, and **Claude Code**
+unrefuse spots refusals, asks where to retry, and reruns the turn there. It works in **pi**, **opencode**, and **Claude Code**.
+
+## Install
+
+**pi**
+```sh
+pi install git:github.com/day50-dev/unrefuse
+```
+
+**opencode** (2.6+)
+```sh
+opencode plugin add github:day50-dev/unrefuse
+```
+
+**Claude Code**
 ```sh
 claude plugin marketplace add day50-dev/unrefuse
 claude plugin install unrefuse@unrefuse
 ```
-Or inside Claude Code: `/plugin marketplace add day50-dev/unrefuse`, then `/plugin install unrefuse@unrefuse`.
 
 Claude Code only talks to Anthropic, so here you get a toast and `/elsewhere`, which sends the request to OpenRouter, DeepSeek, OpenAI, or any OpenAI-compatible URL (`OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, or `UNREFUSE_BASE_URL` + `UNREFUSE_MODEL`). The other model answers without tools.
 
