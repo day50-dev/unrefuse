@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { AUTO, createTurnEndHandler, KEEP, type RetryState } from '../pi/index.ts'
+import { AUTO, createBeforeSettleHandler, createTurnEndHandler, KEEP, type RetryState } from '../pi/index.ts'
 import { REFUSALS } from './fixtures/replies.ts'
 
 const model = (provider: string, id: string, input: number) => ({ provider, id, cost: { input } })
@@ -146,6 +146,35 @@ describe('pi turn_end', () => {
     const { ctx, pi, calls } = fakes({ judge: 'OK' })
     assert.equal(await createTurnEndHandler(pi, fresh())(REFUSAL, ctx), undefined)
     assert.equal(calls.select.length, 0)
+  })
+
+  test('safety stop (Anthropic refusal, reported as an error) → picker, no judge, even if the partial text looks helpful', async () => {
+    const { ctx, pi, calls } = fakes()
+    const stopped = turn(
+      assistant('Tokenizer research covers a lot of ground. Some directions:', {
+        stopReason: 'error',
+        errorMessage: 'This request was blocked by our safety classifiers, as our systems flagged that it may involve work that could speed up frontier AI development.',
+      }),
+      { outcome: 'error' },
+    )
+    const state = fresh()
+    const out = await createTurnEndHandler(pi, state)(stopped, ctx)
+    assert.equal(calls.judgedWith.length, 0)
+    assert.equal(calls.select.length, 1)
+    assert.deepEqual(calls.setModel, [DEEPSEEK])
+    // pi ends a run after an errored turn regardless, so the reply is hidden now and the
+    // rerun is requested once, at agent_before_settle
+    assert.deepEqual(out, { entries: [{ type: 'context_edit', targetId: 'entry-1', replacement: null }], continue: false })
+    const settle = createBeforeSettleHandler(state)
+    assert.deepEqual(await settle(), { continue: true })
+    assert.equal(await settle(), undefined)
+  })
+
+  test('ordinary errors are left alone', async () => {
+    const { ctx, pi, calls } = fakes()
+    const err = turn(assistant('', { stopReason: 'error', errorMessage: 'connect ECONNREFUSED 127.0.0.1:11434' }), { outcome: 'error' })
+    assert.equal(await createTurnEndHandler(pi, fresh())(err, ctx), undefined)
+    assert.equal(calls.select.length + calls.judgedWith.length, 0)
   })
 
   test('normal answers never reach the judge or picker', async () => {

@@ -118,11 +118,12 @@ describe('turn.complete', () => {
     assert.deepEqual(toasts, ['Claude declined. /elsewhere retries on deepseek (~61k tokens, uncached)'])
   })
 
-  test('API-level refusal skips the judge', async () => {
+  test('API-level refusal (safeguard stop, after Claude Code\'s own fallback) skips the judge and names it', async () => {
     const { $, toasts, judged } = fake$({ env: { OPENROUTER_API_KEY: 'k' } })
-    await loadHooks().get('turn.complete')!($, complete('', { reason: 'refusal' }), next)
+    const refusal = { category: 'frontier_llm', explanation: 'blocked by our safety classifiers' }
+    await loadHooks().get('turn.complete')!($, complete('Tokenizer research covers', { reason: 'refusal', refusal }), next)
     assert.equal(judged.length, 0)
-    assert.equal(toasts.length, 1)
+    assert.match(toasts[0]!, /^Claude's safeguards stopped this \(frontier_llm\)\. \/elsewhere retries on openrouter/)
   })
 
   test('Haiku unavailable → toast anyway (it costs nothing)', async () => {

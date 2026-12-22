@@ -1,6 +1,6 @@
 # unrefuse
 
-![unrefuse in pi: the local model refuses, unrefuse offers OpenRouter, and Mistral answers](docs/demo.gif)
+![unrefuse in pi: Opus 5.6's safety classifier stops "i'd like to do some llm tokenizer research", unrefuse offers DeepSeek, and DeepSeek gets to work](docs/demo.gif)
 
 Your model said no. Ask another one.
 
@@ -23,14 +23,14 @@ opencode plugin add github:day50-dev/unrefuse
 claude plugin install unrefuse --marketplace day50-dev/unrefuse
 ```
 
-Claude Code only talks to Anthropic, so here you get a toast and `/elsewhere`, which sends the request to OpenRouter, DeepSeek, OpenAI, or any OpenAI-compatible URL (`OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, or `UNREFUSE_BASE_URL` + `UNREFUSE_MODEL`). The other model answers without tools. `/elsewhere openrouter/qwen/qwen3-coder` picks a model.
+Claude Code only talks to Anthropic, and already offers its own Opus 5.6 → 5.5 fallback. When that's declined or refused too, you get a toast and `/elsewhere`, which sends the request to OpenRouter, DeepSeek, OpenAI, or any OpenAI-compatible URL (`OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, or `UNREFUSE_BASE_URL` + `UNREFUSE_MODEL`). The other model answers without tools. `/elsewhere openrouter/qwen/qwen3-coder` picks a model.
 
 pi and opencode need no config. They offer every model you already have.
 
 ## How
 
-1. A free regex flags replies that look like refusals.
-2. A cheap model reads only the reply and confirms it.
+1. A provider safety stop (Anthropic's `refusal`, OpenAI's `content_filter`, Gemini's SAFETY) counts right away, even mid-answer.
+2. Otherwise a free regex flags replies that look like refusals, and a cheap model reads only the reply to confirm.
 3. You pick a model. The refusal is dropped from context and the turn reruns there.
 4. Refused again? You're asked again, with the next model up. It keeps going until one answers or every model has had a turn, and it never retries a model.
 

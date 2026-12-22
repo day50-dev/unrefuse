@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { costLabel, isCandidate, judgePrompt, parseJudge, pickFallbacks, rankFallbacks } from '../core/detect.ts'
+import { costLabel, isCandidate, isSafetyStop, judgePrompt, parseJudge, pickFallbacks, rankFallbacks } from '../core/detect.ts'
 import { NOT_REFUSALS, REFUSALS } from './fixtures/replies.ts'
 
 describe('isCandidate', () => {
@@ -74,4 +74,26 @@ describe('costLabel', () => {
   test('tiny amounts keep precision', () => assert.equal(costLabel(0.1, 20_000), ' (~$0.0020, 20k tok uncached)'))
   test('free models say so', () => assert.equal(costLabel(0, 8_000), ' (free/local, 8k tok uncached)'))
   test('no token count, no label', () => assert.equal(costLabel(3, undefined), ''))
+})
+
+describe('isSafetyStop', () => {
+  test('provider safety stops, as hosts word them', () => {
+    for (const m of [
+      // pi, Anthropic `refusal` (stop_details.explanation, or its default)
+      'This request was blocked by our safety classifiers, as our systems flagged that it may involve work that could speed up frontier AI development.',
+      'The model refused to complete the request',
+      // pi, OpenAI-compatible
+      'Provider finish_reason: content_filter',
+      // opencode error code
+      '{"type":"provider.content-filter"}',
+      // Gemini
+      'Provider finish reason: PROHIBITED_CONTENT',
+      'SAFETY',
+    ])
+      assert.ok(isSafetyStop(m), m)
+  })
+  test('ordinary errors are not', () => {
+    for (const m of [undefined, '', 'connect ECONNREFUSED 127.0.0.1:11434', 'Connection refused', 'HTTP 429 rate limited', 'Provider finish_reason: network_error'])
+      assert.ok(!isSafetyStop(m), String(m))
+  })
 })

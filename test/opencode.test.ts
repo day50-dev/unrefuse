@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { AUTO, createHandler, fallbackModels, KEEP, lastExchange, type Ctx } from '../opencode/unrefuse.ts'
+import { AUTO, createHandler, fallbackModels, KEEP, lastExchange, setup, type Ctx } from '../opencode/unrefuse.ts'
 import { REFUSALS } from './fixtures/replies.ts'
 
 const model = (providerID: string, modelID: string, input: number, extra: object = {}) => ({
@@ -115,7 +115,7 @@ describe('opencode run finished', () => {
     assert.deepEqual(ops(calls), ['judge', 'select', 'revert.stage', 'revert.commit', 'switchModel', 'prompt'])
     assert.deepEqual((calls[0]!.arg as { model: unknown }).model, { id: 'opus', providerID: 'anthropic' })
     const select = calls[1]!.arg as { title: string; options: Choice[] }
-    assert.equal(select.title, 'anthropic declined. Retry elsewhere?')
+    assert.equal(select.title, 'anthropic/opus declined. Retry elsewhere?')
     assert.deepEqual(
       select.options.map((o) => [o.title, o.category, o.description]),
       [
@@ -160,6 +160,26 @@ describe('opencode run finished', () => {
     const { ctx, calls } = fake([reply('', { finish: 'content-filter', content: [] }), user], { judge: 'OK' })
     await createHandler(ctx)('s1')
     assert.equal(ops(calls)[0], 'select')
+  })
+
+  test('a run that failed on a content-filter error → picker, no judge', async () => {
+    const { ctx, calls } = fake([reply('Tokenizer research covers', { finish: 'error', error: { type: 'provider.content-filter' } }), user], { judge: 'OK' })
+    await createHandler(ctx)('s1')
+    assert.equal(ops(calls)[0], 'select')
+  })
+
+  test('a run that failed for an ordinary reason is left alone', async () => {
+    const { ctx, calls } = fake([reply('', { finish: 'error', error: { message: 'connect ECONNREFUSED' } }), user])
+    await createHandler(ctx)('s1')
+    assert.deepEqual(ops(calls), [])
+  })
+
+  test('setup listens for finished and failed runs', () => {
+    const events: string[] = []
+    const { ctx } = fake([])
+    ;(ctx as { data: unknown }).data = { on: (t: string) => (events.push(t), () => undefined) }
+    setup(ctx)
+    assert.deepEqual(events, ['session.execution.succeeded', 'session.execution.failed'])
   })
 
   test("judge can't run → picker anyway (it is the confirmation)", async () => {

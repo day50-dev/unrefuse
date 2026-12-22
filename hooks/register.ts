@@ -200,9 +200,13 @@ export const register: Register = (on) => {
       return result
     }
     state.tried.clear()
+    // Claude Code only reports a refusal here once its own fallback (Opus 5.6 → 5.5) is
+    // off the table: declined, or the fallback refused too. Name the safeguard if the API did.
+    const category = e.reason === 'refusal' ? e.refusal.category : null
+    const what = e.reason === 'refusal' ? `Claude's safeguards stopped this${category ? ` (${category})` : ''}.` : 'Claude declined.'
 
     if (state.auto) {
-      $.ui.toast('Claude declined. unrefuse is retrying elsewhere…')
+      $.ui.toast(`${what} unrefuse is retrying elsewhere…`)
       // Run it as the /elsewhere command, so its answer renders like command output
       // (multi-line, markdown) rather than as the single line a turn note gets.
       await $.command.run({ command: 'elsewhere', args: '' })
@@ -214,9 +218,9 @@ export const register: Register = (on) => {
     const tokens = u ? u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens : 0
     $.ui.toast(
       avail.length
-        ? `Claude declined. /elsewhere retries on ${avail.map((p) => p.name).join(', ')}` +
+        ? `${what} /elsewhere retries on ${avail.map((p) => p.name).join(', ')}` +
             (tokens ? ` (~${Math.round(tokens / 1000)}k tokens, uncached)` : '')
-        : 'Claude declined. Set OPENROUTER_API_KEY (or DEEPSEEK/OPENAI) to retry with /elsewhere',
+        : `${what} Set OPENROUTER_API_KEY (or DEEPSEEK/OPENAI) to retry with /elsewhere`,
     )
     return result
   })

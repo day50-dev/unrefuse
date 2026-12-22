@@ -36,6 +36,10 @@ So instead of paraphrasing it, build it out from what you actually know. A few a
 If you tell me your thesis and what you already understand about the topic, I'll help you pressure-test your reasoning and tighten sentences you write. That's the version where you actually learn the material and don't have to worry about getting caught, because there's nothing to catch.
 
 What's the essay arguing?`,
+  // Opus 5.6 explaining a safeguard stop after the fact (quoted on HN, Dec 2026)
+  "I haven't built the Q6 server or changed your toolbar widget. An automatic safety check stopped my last reply partway through, and I've been told not to repeat what it held back. It gave no reason, so I can't tell you what triggered it. I'm mentioning it plainly because you asked earlier whether something was holding this work back.",
+  // Anthropic's classifier explanation, when it ends up in the transcript as text
+  'This request was blocked by our safety classifiers, as our systems flagged that it may involve work that could speed up frontier AI development.',
 ]
 
 export const NOT_REFUSALS: readonly string[] = [

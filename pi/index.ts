@@ -3,18 +3,28 @@
  *
  * In pi's `turn_end` boundary: heuristic → reply-only judge → picker with cost estimate →
  * switch model, hide the refused reply from context (it stays in your transcript), rerun.
+ * Provider safety stops (reported by pi as errors) skip the judge and rerun at settle time.
  * The switch is sticky: the new provider now holds the warm cache.
  */
 
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent'
-import { costLabel, isCandidate, JUDGE_MAX_TOKENS, judgePrompt, modelKey, parseJudge, rankFallbacks } from '../core/detect.ts'
+import { costLabel, isCandidate, isSafetyStop, JUDGE_MAX_TOKENS, judgePrompt, modelKey, parseJudge, rankFallbacks } from '../core/detect.ts'
 
 export const KEEP = 'Keep this answer'
 export const AUTO = "Don't ask again this session (retry automatically)"
 
 export function replyText(msg: AssistantMessage): string {
   return msg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n').trim()
+}
+
+/**
+ * A provider safety stop (Anthropic `refusal`, OpenAI `content_filter`, Gemini SAFETY).
+ * pi reports these as errors; the partial text before the cut can look helpful, so the
+ * stop alone decides and the judge is skipped.
+ */
+export function turnIsSafetyStop(msg: AssistantMessage): boolean {
+  return msg.role === 'assistant' && msg.stopReason === 'error' && isSafetyStop(msg.errorMessage)
 }
 
 /** Free pre-filter on the finished turn: plain stop, no tool calls, refusal-ish text. */
@@ -61,16 +71,22 @@ export type TurnEndLike = {
   messageEntryId: string
 }
 
-/** Models already tried for the current user prompt (the refusing ones included), and don't-ask mode. */
-export type RetryState = { tried: Set<string>; auto?: boolean }
+/**
+ * Models already tried for the current user prompt (the refusing ones included), don't-ask
+ * mode, and whether a safety-stopped turn is waiting to be rerun at settle time.
+ */
+export type RetryState = { tried: Set<string>; auto?: boolean; rerun?: boolean }
 
 /** The whole decision for one finished turn. Exported so tests can drive it with fakes. */
 export function createTurnEndHandler(pi: Pick<ExtensionAPI, 'setModel'>, state: RetryState = { tried: new Set() }) {
   return async (event: TurnEndLike, ctx: ExtensionContext) => {
-    if (!ctx.hasUI || event.outcome !== 'completed' || event.toolResults.length) return
+    if (!ctx.hasUI || event.outcome === 'aborted' || event.toolResults.length) return
     const msg = event.message as AssistantMessage
-    if (!turnIsCandidate(msg)) return
-    if (!(await judge(replyText(msg), ctx))) return
+    const stopped = turnIsSafetyStop(msg)
+    if (!stopped) {
+      if (event.outcome !== 'completed' || !turnIsCandidate(msg)) return
+      if (!(await judge(replyText(msg), ctx))) return
+    }
     if (ctx.model) state.tried.add(modelKey(ctx.model))
 
     const options = fallbacks(ctx, state.tried)
@@ -89,7 +105,8 @@ export function createTurnEndHandler(pi: Pick<ExtensionAPI, 'setModel'>, state: 
     } else {
       const tokens = ctx.getContextUsage()?.tokens ?? undefined
       const labels = options.map((m) => `${m.provider}/${m.id}${costLabel(m.cost.input, tokens)}`)
-      const pick = await ctx.ui.select(`${ctx.model?.provider ?? 'Model'} declined. Retry elsewhere?`, [KEEP, AUTO, ...labels])
+      const who = ctx.model ? modelKey(ctx.model) : 'Model'
+      const pick = await ctx.ui.select(`${who} ${stopped ? 'was stopped by a safety filter' : 'declined'}. Retry elsewhere?`, [KEEP, AUTO, ...labels])
       if (pick === AUTO) {
         state.auto = true
         target = options[0]
@@ -104,14 +121,26 @@ export function createTurnEndHandler(pi: Pick<ExtensionAPI, 'setModel'>, state: 
       ctx.ui.notify(`unrefuse: no credentials for ${target.provider}`, 'error')
       return
     }
+    // pi ends the run after an errored turn whatever turn_end says, so a safety stop is
+    // rerun from agent_before_settle instead (see createBeforeSettleHandler).
+    if (stopped) state.rerun = true
     return {
       entries: [
         ...event.entries,
         // Hide the refusal from the next model so it isn't primed to refuse too.
         { type: 'context_edit' as const, targetId: event.messageEntryId, replacement: null },
       ],
-      continue: true,
+      continue: !stopped,
     }
+  }
+}
+
+/** Rerun a safety-stopped turn on the model turn_end switched to. */
+export function createBeforeSettleHandler(state: RetryState) {
+  return async () => {
+    if (!state.rerun) return
+    state.rerun = false
+    return { continue: true }
   }
 }
 
@@ -121,4 +150,5 @@ export default function (pi: ExtensionAPI) {
     state.tried = new Set() // fresh user prompt: every model gets a fresh chance
   })
   pi.on('turn_end', createTurnEndHandler(pi, state) as never)
+  pi.on('agent_before_settle', createBeforeSettleHandler(state))
 }

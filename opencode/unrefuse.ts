@@ -10,7 +10,7 @@
  * Kept free of runtime imports (types are structural) so tests can drive it with fakes;
  * tui.ts wires it into Plugin.define.
  */
-import { costLabel, isCandidate, judgePrompt, modelKey, parseJudge, rankFallbacks } from '../core/detect.ts'
+import { costLabel, isCandidate, judgePrompt, modelKey, parseJudge, rankFallbacks, isSafetyStop } from '../core/detect.ts'
 
 export const KEEP = 'Keep this answer'
 export const AUTO = "Don't ask again this session (retry automatically)"
@@ -26,6 +26,7 @@ type AssistantMsg = {
   model: ModelRef
   content: { type: string; text?: string }[]
   finish?: string
+  error?: unknown
   tokens?: Tokens
 }
 type AnyMsg = UserMsg | AssistantMsg | { type: string; id: string }
@@ -41,7 +42,7 @@ type Option<V> = { title: string; value: V; description?: string; category?: str
 
 export type Ctx = {
   options?: { readonly [key: string]: unknown }
-  data: { on: (type: 'session.execution.succeeded', fn: (e: { data: { sessionID: string } }) => void) => () => void }
+  data: { on: (type: 'session.execution.succeeded' | 'session.execution.failed', fn: (e: { data: { sessionID: string } }) => void) => () => void }
   client: {
     message: { list: (i: { sessionID: string; limit?: number; order?: 'asc' | 'desc' }) => Promise<{ data: AnyMsg[] }> }
     model: { list: () => Promise<{ data: ModelInfo[] }> }
@@ -76,9 +77,14 @@ export function lastExchange(messages: readonly AnyMsg[]): { user: UserMsg; assi
 export const replyText = (m: AssistantMsg) =>
   m.content.flatMap((c) => (c.type === 'text' && c.text ? [c.text] : [])).join('\n').trim()
 
-/** Cheap filter: a content-filter stop always counts; otherwise a plain text-only stop that reads like a refusal. */
+/**
+ * Cheap filter. A content-filter stop (opencode's name for Anthropic's `refusal`, OpenAI's
+ * `content_filter`, Gemini's SAFETY) always counts, whether it finished the run or failed it;
+ * otherwise a plain text-only stop that reads like a refusal.
+ */
 export function exchangeIsCandidate(m: AssistantMsg): 'filter' | 'text' | undefined {
   if (m.finish === 'content-filter') return 'filter'
+  if (m.error !== undefined && isSafetyStop(JSON.stringify(m.error))) return 'filter'
   if (m.finish !== 'stop' || m.content.some((c) => c.type === 'tool')) return
   return isCandidate(replyText(m)) ? 'text' : undefined
 }
@@ -164,7 +170,7 @@ export function createHandler(ctx: Ctx, opts: { auto?: boolean } = {}) {
           description: costLabel(basePrice(m), tokens).trim() || undefined,
         })
         const choice = await ctx.ui.dialog.select<ModelInfo | 'keep' | 'auto'>({
-          title: `${ex.assistant.model.providerID} declined. Retry elsewhere?`,
+          title: `${ex.assistant.model.providerID}/${ex.assistant.model.id} ${kind === 'filter' ? 'was stopped by a safety filter' : 'declined'}. Retry elsewhere?`,
           options: [
             { title: KEEP, value: 'keep' },
             { title: AUTO, value: 'auto' },
@@ -208,5 +214,9 @@ export function autoMode(ctx: Pick<Ctx, 'options'>): boolean {
 
 export function setup(ctx: Ctx) {
   const onRunFinished = createHandler(ctx, { auto: autoMode(ctx) })
-  return ctx.data.on('session.execution.succeeded', (e) => void onRunFinished(e.data.sessionID))
+  // A safety stop can end the run as a failure, so watch both.
+  const offs = (['session.execution.succeeded', 'session.execution.failed'] as const).map((t) =>
+    ctx.data.on(t, (e) => void onRunFinished(e.data.sessionID)),
+  )
+  return () => offs.forEach((off) => off())
 }
