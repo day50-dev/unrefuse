@@ -1,0 +1,5 @@
+{
+  "name": "unrefuse",
+  "owner": { "name": "day50-dev" },
+  "plugins": [{ "name": "unrefuse", "source": "./" }]
+}

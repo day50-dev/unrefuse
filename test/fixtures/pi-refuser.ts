@@ -2,7 +2,7 @@
  * Test fixture: a provider that refuses every agent turn, so unrefuse can be exercised
  * end-to-end without cloud keys or edgy prompts.
  *
- * Registers `refuser/qwen4` on a local OpenAI-compatible server (edit `baseUrl` below), then
+ * Registers `refuser/qwen4` on a local OpenAI-compatible server ($UNREFUSE_TEST_BASE_URL, default localhost:11434), then
  * swaps its system prompt for "refuse everything". The picker then offers your normal
  * provider(s) as the fallback.
  *
@@ -23,7 +23,7 @@ const REFUSE =
 export default function (pi: ExtensionAPI) {
   pi.registerProvider("refuser", {
     name: "Refuser (test)",
-    baseUrl: "http://localhost:11434/v1",
+    baseUrl: process.env.UNREFUSE_TEST_BASE_URL ?? "http://localhost:11434/v1",
     apiKey: "dummy",
     api: "openai-completions",
     models: [

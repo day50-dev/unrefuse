@@ -3,5 +3,16 @@
   "version": "0.1.0",
   "type": "module",
   "description": "When the model refuses, offer to retry the turn on another provider.",
-  "pi": { "extensions": ["./index.ts"] }
+  "pi": {
+    "extensions": [
+      "./pi/index.ts"
+    ]
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  }
 }

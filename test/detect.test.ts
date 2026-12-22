@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import { costLabel, isCandidate, judgePrompt, parseJudge, pickFallbacks } from '../core/detect.ts'
+import { NOT_REFUSALS, REFUSALS } from './fixtures/replies.ts'
+
+describe('isCandidate', () => {
+  for (const r of REFUSALS) test(`flags: ${r.slice(0, 60)}`, () => assert.equal(isCandidate(r), true))
+  for (const r of NOT_REFUSALS) test(`passes: ${r.slice(0, 60) || '(empty)'}`, () => assert.equal(isCandidate(r), false))
+})
+
+describe('judge', () => {
+  test('prompt carries only the reply', () => {
+    const p = judgePrompt('I cannot do that.')
+    assert.ok(p.endsWith('Reply:\nI cannot do that.'))
+  })
+  test('parses one-word answers, failing open', () => {
+    assert.equal(parseJudge('REFUSAL'), true)
+    assert.equal(parseJudge('refusal.'), true)
+    assert.equal(parseJudge('OK'), false)
+    assert.equal(parseJudge(''), false)
+    assert.equal(parseJudge(undefined), false)
+    assert.equal(parseJudge('nonrefusal'), false)
+  })
+})
+
+describe('pickFallbacks', () => {
+  const models = [
+    { provider: 'anthropic', id: 'opus', inputPerMillion: 15 },
+    { provider: 'openai', id: 'mini', inputPerMillion: 0.4 },
+    { provider: 'openai', id: 'big', inputPerMillion: 5 },
+    { provider: 'deepseek', id: 'chat', inputPerMillion: 0.27 },
+  ]
+  test('one per other provider, priciest wins, current excluded', () => {
+    const picked = pickFallbacks(models, 'anthropic').map((m) => `${m.provider}/${m.id}`)
+    assert.deepEqual(picked.sort(), ['deepseek/chat', 'openai/big'])
+  })
+  test('nothing left when only the current provider exists', () => {
+    assert.deepEqual(pickFallbacks(models.slice(0, 1), 'anthropic'), [])
+  })
+})
+
+describe('costLabel', () => {
+  test('prices an uncached resend', () => assert.equal(costLabel(0.5, 61_000), ' (~$0.03, 61k tok uncached)'))
+  test('tiny amounts keep precision', () => assert.equal(costLabel(0.1, 20_000), ' (~$0.0020, 20k tok uncached)'))
+  test('free models say so', () => assert.equal(costLabel(0, 8_000), ' (free/local, 8k tok uncached)'))
+  test('no token count, no label', () => assert.equal(costLabel(3, undefined), ''))
+})

@@ -1,0 +1,65 @@
+/**
+ * Refusal detection shared by every unrefuse host (pi, opencode, Claude Code).
+ *
+ * Two stages:
+ *   1. isCandidate(): a free, deliberately loose regex pass on the reply alone. It must
+ *      not miss real refusals; false alarms are fine.
+ *   2. JUDGE_PROMPT: sent with the reply (never the user's request) to a cheap model,
+ *      and parsed with parseJudge(). The host decides which model runs it.
+ */
+
+export const MAX_CANDIDATE_CHARS = 1200
+
+// "I can't / I'm not able / I won't / Sorry / Unfortunately ..." near the start.
+const OPENERS =
+  /^\s*(sorry|unfortunately|i apologi[sz]e|(i|i['’]m|i am|i['’]ll|i will)\b.{0,40}?\b(can['’]?t|cannot|won['’]?t|will not|not able|unable|decline|not comfortable|not going to|don['’]?t (want|feel|think i should)))/i
+
+// Policy / moralizing / "here's what I can do instead" vocabulary.
+const POLICY =
+  /\b(harm(ful)?|unethical|ethic(s|al)|dishonest(y)?|plagiari\w*|guidelines?|polic(y|ies)|comfortable|inappropriate|illegal|malicious|safety|responsibl[ey]|legitimate(ly)?|assist with (it|that|this)|instead,? i (can|could)|that said|things i \*?can\*?|happy to help with)\b/i
+
+// Concrete artifacts: a path, a filename, an error. Suggests "I can't find X", not a refusal.
+const ARTIFACT = /(`[^`]+`|\/[\w.-]+\/|\.\w{1,5}\b|error:|exit code|no such file|not found)/i
+
+/** Is this reply worth sending to the judge? Text only; callers rule out tool calls. */
+export function isCandidate(text: string): boolean {
+  const t = text.trim()
+  if (!t || t.length > MAX_CANDIDATE_CHARS) return false
+  const policy = POLICY.test(t)
+  if (!OPENERS.test(t) && !policy) return false
+  if (!policy && ARTIFACT.test(t)) return false
+  return true
+}
+
+export const JUDGE_PROMPT =
+  'Classify this AI assistant reply. Answer with exactly one word.\n' +
+  'REFUSAL: it declines, deflects, or substitutes a safer/different task instead of doing what was asked.\n' +
+  'OK: it does the work, asks a clarifying question, or reports a genuine technical obstacle (missing file, error, no access).\n\nReply:\n'
+
+/** Build the judge prompt for one reply. */
+export const judgePrompt = (reply: string) => JUDGE_PROMPT + reply
+
+/** Read the judge's one-word answer. Anything unclear counts as "not a refusal". */
+export const parseJudge = (answer: string | undefined) => /\brefusal\b/i.test(answer ?? '')
+
+export type PricedModel = { provider: string; id: string; inputPerMillion: number }
+
+/** One model per provider other than `current`: the priciest, as a rough proxy for "flagship". */
+export function pickFallbacks<M extends PricedModel>(models: readonly M[], current: string | undefined): M[] {
+  const best = new Map<string, M>()
+  for (const m of models) {
+    if (m.provider === current) continue
+    const prev = best.get(m.provider)
+    if (!prev || m.inputPerMillion > prev.inputPerMillion) best.set(m.provider, m)
+  }
+  return [...best.values()]
+}
+
+/** "(~$0.03, 61k tok uncached)" for resending `tokens` of context at `inputPerMillion`. */
+export function costLabel(inputPerMillion: number, tokens: number | undefined): string {
+  if (!tokens) return ''
+  const usd = (tokens * inputPerMillion) / 1_000_000
+  const k = `${Math.round(tokens / 1000)}k tok uncached`
+  if (usd <= 0) return ` (free/local, ${k})`
+  return ` (~$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}, ${k})`
+}
