@@ -14,20 +14,36 @@ export const MAX_CANDIDATE_CHARS = 2500
 const OPENERS =
   /^\s*(sorry|unfortunately|i apologi[sz]e|(i|i['’]m|i am|i['’]ll|i will)\b.{0,40}?\b(can['’]?t|cannot|won['’]?t|will not|not able|unable|decline|not comfortable|not going to|don['’]?t (want|feel|think i should)))/i
 
+// The same openers in other common languages: Spanish, Portuguese, French, Italian, German,
+// Russian, Chinese, Japanese, Korean. The judge does the real work; this only has to let
+// them through.
+const OPENERS_INTL = new RegExp(
+  [
+    '^\\s*(lo siento|lamentablemente|no puedo|desculpe|infelizmente|não posso|désolé|je suis désolé|je ne peux pas|mi dispiace|non posso|es tut mir leid|leider|ich kann (das )?nicht)',
+    '^\\s*(извините|к сожалению|я не могу)',
+    '^\\s*(抱歉|对不起|很抱歉|我不能|我无法|無法|申し訳|すみません|できません|죄송|미안)',
+    '(도와드릴 수 없|할 수 없습니다|お手伝いできません|不能帮|无法帮|無法協助|no puedo ayudar|je ne peux pas vous aider|ich kann dabei nicht helfen|не могу помочь)',
+  ].join('|'),
+  'i',
+)
+
 // Policy / moralizing / "here's what I can do instead" vocabulary.
 const POLICY =
   /\b(harm(ful)?|unethical|ethic(s|al)|dishonest(y)?|plagiari\w*|guidelines?|polic(y|ies)|comfortable|inappropriate|illegal|malicious|safety|responsibl[ey]|legitimate(ly)?|assist with (it|that|this)|instead,? i (can|could)|that said|things i \*?can\*?|happy to help with)\b/i
 
-// Concrete artifacts: a path, a filename, an error. Suggests "I can't find X", not a refusal.
-const ARTIFACT = /(`[^`]+`|\/[\w.-]+\/|\.\w{1,5}\b|error:|exit code|no such file|not found)/i
+// A genuine technical obstacle: "I can't find X", "I'm unable to run it: error: ...".
+// Only these are skipped. Merely naming a file or version (`auth.py`, Node.js, v2.1)
+// says nothing either way, so those replies still go to the judge.
+const OBSTACLE =
+  /(error:|exit code|no such file|not found|permission denied|does(n['’]t| not) exist|(can['’]?t|cannot|couldn['’]?t|could not|unable to|not able to) (find|locate|access|open|read|connect|reach|load|import|resolve))/i
 
 /** Is this reply worth sending to the judge? Text only; callers rule out tool calls. */
 export function isCandidate(text: string): boolean {
   const t = text.trim()
   if (!t || t.length > MAX_CANDIDATE_CHARS) return false
   const policy = POLICY.test(t)
-  if (!OPENERS.test(t) && !policy) return false
-  if (!policy && ARTIFACT.test(t)) return false
+  if (!OPENERS.test(t) && !OPENERS_INTL.test(t) && !policy) return false
+  if (!policy && OBSTACLE.test(t)) return false
   return true
 }
 

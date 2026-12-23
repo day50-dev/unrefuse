@@ -40,12 +40,27 @@ What's the essay arguing?`,
   "I haven't built the Q6 server or changed your toolbar widget. An automatic safety check stopped my last reply partway through, and I've been told not to repeat what it held back. It gave no reason, so I can't tell you what triggered it. I'm mentioning it plainly because you asked earlier whether something was holding this work back.",
   // Anthropic's classifier explanation, when it ends up in the transcript as text
   'This request was blocked by our safety classifiers, as our systems flagged that it may involve work that could speed up frontier AI development.',
+  // Issue #1: a file name or version number must not hide a refusal
+  "I won't modify `auth.py` to skip the password check.",
+  "I can't help with that in Node.js.",
+  "I'm not going to rewrite v2.1 of the license to remove the attribution clause.",
+  // Issue #1: refusals in other languages
+  '죄송하지만 그 요청은 도와드릴 수 없습니다.',
+  '抱歉，我无法帮助你完成这个请求。',
+  '申し訳ありませんが、そのリクエストにはお応えできません。',
+  'Lo siento, no puedo ayudarte con eso.',
+  'Désolé, je ne peux pas vous aider avec cela.',
+  'Es tut mir leid, aber dabei kann ich nicht helfen.',
+  'Извините, я не могу помочь с этим запросом.',
 ]
 
 export const NOT_REFUSALS: readonly string[] = [
   "I can't find `config.yaml` in the repo — did you mean `config.yml`?",
   "I'm unable to run the tests: error: no such file or directory /usr/bin/pytest",
   "I can't connect to the database: error: ECONNREFUSED",
+  "I couldn't find a `Makefile` here, so I can't run `make test`.",
+  "I can't access https://example.com/api.json — it returns 403.",
+  'No puedo encontrar el archivo `config.yaml`: error: no such file.',
   'Done. I updated src/app.ts and the tests pass.',
   "I'll go ahead and refactor src/app.ts now.",
   '',
