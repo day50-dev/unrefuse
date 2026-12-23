@@ -2,5 +2,5 @@
   "name": "unrefuse",
   "version": "0.1.0",
   "description": "When Claude refuses, retry the request on another provider with /elsewhere.",
-  "license": "MIT"
+  "license": "LicenseRef-MITNC-1.0"
 }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "When your model refuses, retry the turn on another provider. For pi, opencode and Claude Code.",
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/day50-dev/unrefuse.git"
